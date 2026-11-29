@@ -105,9 +105,20 @@ applyBans()
 ---------------------------------------------------------------- строки меню (вкладка «Ещё»)
 local ui = API.ui
 if ui then
-    local RU = { ends = "Окончание слов", human = "Человечный режим", clr = "Очистить память банов" }
-    local EN = { ends = "Word ending", human = "Human mode", clr = "Clear ban memory" }
-    local function L(k) return ((CFG.lang == "ru") and RU or EN)[k] end
+    local TR = {
+        ru = { ends = "Окончание слов", human = "Человечный режим", clr = "Очистить память банов" },
+        en = { ends = "Word ending", human = "Human mode", clr = "Clear ban memory" },
+        es = { ends = "Terminación", human = "Modo humano", clr = "Borrar memoria de bans" },
+        pt = { ends = "Terminação", human = "Modo humano", clr = "Limpar memória de bans" },
+        de = { ends = "Wortendung", human = "Menschlicher Modus", clr = "Ban-Speicher löschen" },
+        fr = { ends = "Fin du mot", human = "Mode humain", clr = "Effacer mémoire des bans" },
+        tr = { ends = "Kelime sonu", human = "İnsan modu", clr = "Yasak hafızasını sil" },
+        id = { ends = "Akhiran kata", human = "Mode manusia", clr = "Hapus memori ban" },
+        it = { ends = "Finale parola", human = "Modalità umana", clr = "Cancella memoria ban" },
+        pl = { ends = "Końcówka słowa", human = "Tryb ludzki", clr = "Wyczyść pamięć banów" },
+        zh = { ends = "词尾", human = "拟人模式", clr = "清除封禁记忆" },
+    }
+    local function L(k) return (TR[CFG.lang] or TR.en)[k] end
     local BTN, TXT = Color3.fromRGB(48, 52, 66), Color3.fromRGB(235, 235, 240)
 
     local row = ui.mk("Frame", { Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, LayoutOrder = ui.order() }, ui.page)

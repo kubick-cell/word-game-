@@ -1,0 +1,5 @@
+loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/slovar.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/slovar2.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/slovar3.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/igra_slov.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/igra_menu.lua"))()

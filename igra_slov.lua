@@ -6,13 +6,6 @@ pcall(function() VIM = game:GetService("VirtualInputManager") end)
 local LP = Players.LocalPlayer
 local PG = LP:WaitForChild("PlayerGui")
 
-local function notify(t)
-    pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Игра слов", Text = t, Duration = 6 })
-    end)
-    print("[Игра слов] " .. t)
-end
-notify("Ядро: запуск...")
 
 -- Ссылка на свой .txt со словами (по одному в строке или через пробел). Можно оставить пустой.
 local EXTRA_DICT_URL = ""
@@ -25,6 +18,7 @@ local CFG = {
     minLen = 4, maxLen = 12,
     tap = "signal",   -- "signal" (firesignal) или "vim" (тап по координатам)
     pickMode = "rand", -- "rand" случайные, "long" длинные, "short" короткие
+    lang = "ru",
 }
 local env = (getgenv and getgenv()) or _G
 if env.__SLOVO_STOP then pcall(env.__SLOVO_STOP) end
@@ -39,7 +33,7 @@ env.SLOVO_API = API
 
 -- сохранение настроек между запусками
 local FILE, HS = "slovo_cfg.json", game:GetService("HttpService")
-local KEYS = { "solver", "answer", "autoPick", "hint", "dOpp", "dTurn", "dKey", "minLen", "maxLen", "tap", "pickMode" }
+local KEYS = { "solver", "answer", "autoPick", "hint", "dOpp", "dTurn", "dKey", "minLen", "maxLen", "tap", "pickMode", "lang" }
 pcall(function()
     if isfile and isfile(FILE) then
         local t = HS:JSONDecode(readfile(FILE))
@@ -56,9 +50,9 @@ end
 
 
 ---------------------------------------------------------------- утилиты
-local function setStatus(t)
-    API.status = t
-    if API.onStatus then pcall(API.onStatus, t) end
+local function setStatus(k, a) -- k: ключ сообщения, a: аргумент (перевод делает меню)
+    API.status, API.statusArg = k, a
+    if API.onStatus then pcall(API.onStatus, k, a) end
 end
 local function jit(x) return math.max(0.02, x * (0.9 + math.random() * 0.2)) end
 local function isCyr(c) return (c >= 0x410 and c <= 0x44F) or c == 0x401 or c == 0x451 end
@@ -111,8 +105,6 @@ for w in RAW:gmatch("%S+") do addWord(w) end
 if EXTRA_DICT_URL ~= "" then
     pcall(function() for w in game:HttpGet(EXTRA_DICT_URL):gmatch("[^%s]+") do addWord(w) end end)
 end
-
-if #WORDS == 0 then notify("Нет словаря! Сначала запусти slovar.lua") end
 
 local used, banned = {}, {}
 local function candidates(prefix)
@@ -187,17 +179,52 @@ local function scan()
     return S
 end
 
-local function typedFrom(tiles) -- что уже набрано (плитки над головой)
+local function headPos(plr) -- где на экране голова игрока
+    local ch = plr.Character
+    local h = ch and ch:FindFirstChild("Head")
+    local cam = workspace.CurrentCamera
+    if h and cam then
+        local v, on = cam:WorldToViewportPoint(h.Position)
+        if on then return Vector2.new(v.X, v.Y) end
+    end
+end
+
+-- плитки-буквы над головой игрока (BillboardGui внутри персонажа)
+local function charTiles(plr)
+    local r = {}
+    local ch = plr.Character
+    if ch then
+        for _, d in ipairs(ch:GetDescendants()) do
+            if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and d.AbsoluteSize.X > 0 and shown(d) then
+                local l, up = single(d.Text)
+                if l then r[#r + 1] = { o = d, l = l, up = up } end
+            end
+        end
+    end
+    return r
+end
+
+local function typedFrom(tiles, near) -- что набрано; near = точка на экране (голова), если известна
     local buckets = {}
     for _, t in ipairs(tiles) do
         local k = math.floor(t.o.AbsolutePosition.Y / 25)
         buckets[k] = buckets[k] or {}
         table.insert(buckets[k], t)
     end
-    local best
-    for _, g in pairs(buckets) do if not best or #g > #best then best = g end end
+    local best, bd
+    for _, g in pairs(buckets) do
+        local d
+        if near then
+            local sx, sy = 0, 0
+            for _, t in ipairs(g) do sx = sx + t.o.AbsolutePosition.X; sy = sy + t.o.AbsolutePosition.Y end
+            d = (Vector2.new(sx / #g, sy / #g) - near).Magnitude
+        else
+            d = -#g
+        end
+        if not bd or d < bd then best, bd = g, d end
+    end
     if not best then return "" end
-    table.sort(best, function(a, b) return a.o.AbsolutePosition.X < b.o.AbsolutePosition.X end)
+    table.sort(best, function(x, y) return x.o.AbsolutePosition.X < y.o.AbsolutePosition.X end)
     local out = {}
     for _, t in ipairs(best) do out[#out + 1] = t.l end
     return table.concat(out)
@@ -262,15 +289,29 @@ local function press(o)
 end
 
 ---------------------------------------------------------------- логика
-local busy, turnOpen, handled = false, false, false
-local T0, lastOpp, lastPick = "", 0, 0
+local busy, handled = false, false
+local lastOpp, lastPick = 0, 0
+local peek = {}          -- что видно над головой у каждого игрока
+local mineS, pgS = { text = "", first = "", t = 0 }, { text = "", first = "", t = 0 }
+
+-- first = буква(ы) задания: то, что появилось в начале хода (дальше текст только растёт)
+local function track(key, txt)
+    local s = peek[key]
+    if not s then s = { text = "", first = "", t = 0 }; peek[key] = s end
+    if txt ~= s.text then
+        if txt == "" then s.first = ""
+        elseif s.text == "" or txt:sub(1, #s.text) ~= s.text then s.first = txt end
+        s.text = txt; s.t = os.clock()
+    end
+    return s
+end
 
 local function run(fn)
     busy = true
     task.spawn(function()
         local ok, e = pcall(fn)
         busy = false
-        if not ok then setStatus("ошибка: " .. tostring(e):sub(1, 70)) end
+        if not ok then setStatus("err", tostring(e):sub(1, 70)) end
     end)
 end
 
@@ -295,11 +336,17 @@ local function choose(list, n)
     return r
 end
 
+local function myTyped(S)
+    local t = typedFrom(charTiles(LP))
+    if t == "" then t = typedFrom(S.tiles, headPos(LP)) end
+    return t
+end
+
 -- ввести слово и нажать Ввод; true если игра приняла
 local function submitWord(w)
     local S2 = scan()
     if not (S2.phase == "type" and S2.kb) then return false end
-    local typed = typedFrom(S2.tiles)
+    local typed = myTyped(S2)
     local rest = w
     if typed ~= "" then
         if w:sub(1, #typed) == typed then rest = w:sub(#typed + 1)
@@ -322,27 +369,30 @@ end
 
 local function currentPrefix(S)
     local p = headerPrefix(S.header)
-    if p == "" then p = T0 end
+    if p == "" then p = mineS.first end
+    if p == "" then p = pgS.first end
     return p
 end
 
 local function answer()
     task.wait(jit(CFG.dTurn))
     if os.clock() - lastOpp < 3 then task.wait(jit(CFG.dOpp)) end
+    local n = 0 -- ждём, пока буква на экране перестанет меняться
+    while os.clock() - math.max(mineS.t, pgS.t) < 0.4 and n < 30 do task.wait(0.05); n = n + 1 end
     local S = scan()
     if not (S.phase == "type" and S.kb) then return end
     local prefix = currentPrefix(S)
-    if prefix == "" then setStatus("жду задание..."); handled = false; return end
+    if prefix == "" then setStatus("wait"); handled = false; return end
     for _ = 1, 6 do
         if not alive then return end
         local list = candidates(prefix)
-        if #list == 0 then setStatus("нет слов на: " .. prefix); return end
+        if #list == 0 then setStatus("nowords", prefix); return end
         local w = choose(list, 1)[1]
-        setStatus(prefix .. " > " .. w)
+        setStatus("raw", prefix .. " > " .. w)
         if not CFG.answer then return end
-        if submitWord(w) then setStatus("ок: " .. w); return end
+        if submitWord(w) then setStatus("ok", w); return end
     end
-    setStatus("не удалось подобрать слово")
+    setStatus("fail")
 end
 
 local function pickLetter()
@@ -355,24 +405,51 @@ local function pickLetter()
         if n > bestN then best, bestN = t, n end
     end
     if best then
-        setStatus("буква: " .. best.l)
+        setStatus("letter", best.l)
         press(best.o)
         lastPick = os.clock()
     end
 end
 
--- подсказки: список слов для меню
+-- подсказки: для моего хода и для хода соперника
 local function setHints(prefix, list)
     API.hintPrefix, API.hints = prefix, list
     if API.onHints then pcall(API.onHints) end
 end
 local function makeHints(prefix) setHints(prefix, choose(candidates(prefix), 5)) end
 function API.reroll() if API.hintPrefix ~= "" then makeHints(API.hintPrefix) end end
-function API.pick(w) -- нажали на подсказку: вводим это слово
-    if busy then return end
+function API.pick(w) -- нажали на подсказку: вводим это слово (только в мой ход)
+    if busy or API.hintOpp then return end
     run(function()
-        setStatus(submitWord(w) and ("ок: " .. w) or ("не принято: " .. w))
+        if submitWord(w) then setStatus("ok", w) else setStatus("rej", w) end
     end)
+end
+
+local function wantHints(S)
+    if S.kb and S.phase == "type" then
+        local p = headerPrefix(S.header)
+        if p ~= "" then return p, "заг", false end
+        if mineS.first ~= "" then return mineS.first, "голова", false end
+        if pgS.first ~= "" then return pgS.first, "плитки", false end
+    elseif not S.kb and S.phase ~= "pick" then
+        local best
+        for _, p in ipairs(Players:GetPlayers()) do
+            local s = (p ~= LP) and peek[p.UserId]
+            if s and s.first ~= "" and os.clock() - s.t < 40 and (not best or s.t > best.t) then best = s end
+        end
+        if best then return best.first, "соперн.", true end
+    end
+    return "", "", false
+end
+
+local function refreshHints(S)
+    if busy then return end
+    local p, src, opp = "", "", false
+    if CFG.hint then p, src, opp = wantHints(S) end
+    if p ~= API.hintPrefix or opp ~= (API.hintOpp or false) then
+        API.hintSrc, API.hintOpp = src, opp
+        if p == "" then setHints("", {}) else makeHints(p) end
+    end
 end
 
 local function step()
@@ -380,15 +457,13 @@ local function step()
     for _, w in ipairs(S.words) do
         if not used[w] then used[w] = true; lastOpp = os.clock() end
     end
-    if not S.kb then turnOpen = false; handled = false end
-    if (not S.kb or not CFG.hint) and API.hintPrefix ~= "" then setHints("", {}) end
-    if S.phase == "type" and S.kb then
-        if not turnOpen then turnOpen = true; T0 = typedFrom(S.tiles) end
-        if CFG.hint then
-            local p = currentPrefix(S)
-            if p ~= "" and p ~= API.hintPrefix then makeHints(p) end
-        end
+    mineS = track(LP.UserId, typedFrom(charTiles(LP)))
+    pgS = track(-1, typedFrom(S.tiles, headPos(LP)))
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then track(p.UserId, typedFrom(charTiles(p))) end
     end
+    if not S.kb then handled = false end
+    refreshHints(S)
     if busy then return end
     if S.phase == "pick" and CFG.autoPick and os.clock() - lastPick > 4 then
         run(pickLetter)
@@ -402,7 +477,7 @@ task.spawn(function()
     while alive do
         task.wait(0.25)
         local ok, e = pcall(step)
-        if not ok then setStatus("ошибка: " .. tostring(e):sub(1, 70)) end
+        if not ok then setStatus("err", tostring(e):sub(1, 70)) end
     end
 end)
 
@@ -416,12 +491,27 @@ function API.dump()
             if #L >= 200 then break end
         end
     end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p.Character then
+            for _, d in ipairs(p.Character:GetDescendants()) do
+                if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" and #L < 300 then
+                    L[#L + 1] = "[CHAR " .. p.Name .. "] " .. d.ClassName .. " | " .. d.Parent:GetFullName():gsub("^Workspace%.", "") .. " | '" .. d.Text:sub(1, 20) .. "' | shown=" .. tostring(shown(d))
+                end
+            end
+        end
+    end
+    local ws = 0
+    for _, d in ipairs(workspace:GetDescendants()) do
+        if (d:IsA("TextLabel") or d:IsA("TextButton")) and single(d.Text) and ws < 40 and not d:IsDescendantOf(Players) then
+            ws = ws + 1
+            L[#L + 1] = "[WS] " .. d:GetFullName():gsub("^Workspace%.", "") .. " | '" .. d.Text .. "' | shown=" .. tostring(shown(d))
+        end
+    end
     local txt = table.concat(L, "\n")
     print(txt)
     local ok = pcall(function() setclipboard(txt) end)
-    setStatus(ok and "дамп в буфере обмена" or "дамп в консоли (F9)")
+    setStatus(ok and "dumped" or "dumpedc")
 end
-function API.reset() used = {}; banned = {}; setStatus("история сброшена") end
+function API.reset() used = {}; banned = {}; setStatus("resetd") end
 API.words = #WORDS
 
-notify("Ядро готово (слов: " .. #WORDS .. "). Теперь запусти igra_menu.lua")

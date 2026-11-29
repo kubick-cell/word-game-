@@ -7,4 +7,5 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game
 loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/slovar7.lua"))()
 loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/slovar8.lua"))()
 loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/igra_slov.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/igra_lang.lua"))()
 loadstring(game:HttpGet("https://raw.githubusercontent.com/kubick-cell/word-game-/refs/heads/main/igra_menu.lua"))()

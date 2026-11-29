@@ -204,26 +204,26 @@ local function charTiles(plr)
     return r
 end
 
-local function typedFrom(tiles, near) -- что набрано; near = точка на экране (голова), если известна
-    local buckets = {}
-    for _, t in ipairs(tiles) do
-        local k = math.floor(t.o.AbsolutePosition.Y / 25)
-        buckets[k] = buckets[k] or {}
-        table.insert(buckets[k], t)
+local function typedFrom(tiles) -- что набрано: ряд плиток-букв, ближайший к центру экрана
+    if #tiles == 0 then return "" end
+    local a = {}
+    for i, t in ipairs(tiles) do a[i] = t end
+    table.sort(a, function(x, y) return x.o.AbsolutePosition.Y < y.o.AbsolutePosition.Y end)
+    local groups, cur, lastY = {}, nil, 0
+    for _, t in ipairs(a) do
+        local y = t.o.AbsolutePosition.Y
+        if not cur or y - lastY > 45 then cur = {}; groups[#groups + 1] = cur end
+        cur[#cur + 1] = t; lastY = y
     end
+    local cam = workspace.CurrentCamera
+    local c = cam and cam.ViewportSize / 2 or Vector2.new(0, 0)
     local best, bd
-    for _, g in pairs(buckets) do
-        local d
-        if near then
-            local sx, sy = 0, 0
-            for _, t in ipairs(g) do sx = sx + t.o.AbsolutePosition.X; sy = sy + t.o.AbsolutePosition.Y end
-            d = (Vector2.new(sx / #g, sy / #g) - near).Magnitude
-        else
-            d = -#g
-        end
+    for _, g in ipairs(groups) do
+        local sx, sy = 0, 0
+        for _, t in ipairs(g) do sx = sx + t.o.AbsolutePosition.X; sy = sy + t.o.AbsolutePosition.Y end
+        local d = math.abs(sx / #g - c.X) + 0.3 * math.abs(sy / #g - c.Y) - #g * 5
         if not bd or d < bd then best, bd = g, d end
     end
-    if not best then return "" end
     table.sort(best, function(x, y) return x.o.AbsolutePosition.X < y.o.AbsolutePosition.X end)
     local out = {}
     for _, t in ipairs(best) do out[#out + 1] = t.l end
@@ -297,11 +297,13 @@ local mineS, pgS = { text = "", first = "", t = 0 }, { text = "", first = "", t 
 -- first = буква(ы) задания: то, что появилось в начале хода (дальше текст только растёт)
 local function track(key, txt)
     local s = peek[key]
-    if not s then s = { text = "", first = "", t = 0 }; peek[key] = s end
+    if not s then s = { text = "", first = "", t = 0, base = 0 }; peek[key] = s end
     if txt ~= s.text then
+        local now = os.clock()
         if txt == "" then s.first = ""
-        elseif s.text == "" or txt:sub(1, #s.text) ~= s.text then s.first = txt end
-        s.text = txt; s.t = os.clock()
+        elseif s.text == "" or txt:sub(1, #s.text) ~= s.text then s.first = txt; s.base = now
+        elseif now - s.base < 0.8 then s.first = txt end -- задание ещё "дорисовывается"
+        s.text = txt; s.t = now
     end
     return s
 end
@@ -338,7 +340,7 @@ end
 
 local function myTyped(S)
     local t = typedFrom(charTiles(LP))
-    if t == "" then t = typedFrom(S.tiles, headPos(LP)) end
+    if t == "" then t = typedFrom(S.tiles) end
     return t
 end
 
@@ -367,11 +369,9 @@ local function submitWord(w)
     return true
 end
 
-local function currentPrefix(S)
-    local p = headerPrefix(S.header)
-    if p == "" then p = mineS.first end
-    if p == "" then p = pgS.first end
-    return p
+local function currentPrefix()
+    if pgS.first ~= "" then return pgS.first end
+    return mineS.first
 end
 
 local function answer()
@@ -381,7 +381,7 @@ local function answer()
     while os.clock() - math.max(mineS.t, pgS.t) < 0.4 and n < 30 do task.wait(0.05); n = n + 1 end
     local S = scan()
     if not (S.phase == "type" and S.kb) then return end
-    local prefix = currentPrefix(S)
+    local prefix = currentPrefix()
     if prefix == "" then setStatus("wait"); handled = false; return end
     for _ = 1, 6 do
         if not alive then return end
@@ -426,12 +426,12 @@ function API.pick(w) -- нажали на подсказку: вводим эт�
 end
 
 local function wantHints(S)
-    if S.kb and S.phase == "type" then
-        local p = headerPrefix(S.header)
-        if p ~= "" then return p, "заг", false end
-        if mineS.first ~= "" then return mineS.first, "голова", false end
+    if S.phase ~= "type" then return "", "", false end
+    if S.kb then -- на экране моя клавиатура
         if pgS.first ~= "" then return pgS.first, "плитки", false end
-    elseif not S.kb and S.phase ~= "pick" then
+        if mineS.first ~= "" then return mineS.first, "голова", false end
+    else -- ход соперника: буквы видны над его головой
+        if pgS.first ~= "" then return pgS.first, "плитки", true end
         local best
         for _, p in ipairs(Players:GetPlayers()) do
             local s = (p ~= LP) and peek[p.UserId]
@@ -458,7 +458,7 @@ local function step()
         if not used[w] then used[w] = true; lastOpp = os.clock() end
     end
     mineS = track(LP.UserId, typedFrom(charTiles(LP)))
-    pgS = track(-1, typedFrom(S.tiles, headPos(LP)))
+    pgS = track(-1, typedFrom(S.tiles))
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= LP then track(p.UserId, typedFrom(charTiles(p))) end
     end

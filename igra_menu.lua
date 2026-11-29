@@ -49,7 +49,7 @@ local order = 0
 local function nextOrder() order = order + 1; return order end
 local function round(p, r) mk("UICorner", { CornerRadius = UDim.new(0, r or 6) }, p) end
 
-local root = mk("Frame", { Size = UDim2.fromOffset(250, 26), Position = UDim2.fromOffset(8, 40),
+local root = mk("Frame", { Size = UDim2.fromOffset(250, 26), Position = UDim2.fromOffset(56, 40),
     AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = BG, BorderSizePixel = 0 }, gui)
 mk("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }, root)
 round(root, 8)
@@ -69,7 +69,7 @@ local function tbtn(text, x, w, fs)
 end
 local closeBtn = tbtn("✕", -26, 26, 14)
 local minBtn = tbtn("–", -52, 26, 18)
-minBtn.MouseButton1Click:Connect(function() body.Visible = not body.Visible end)
+minBtn.MouseButton1Click:Connect(function() root.Visible = false end)
 closeBtn.MouseButton1Click:Connect(function() env.__SLOVO_STOP() end)
 
 local statusLbl, lastK, lastA
@@ -344,6 +344,35 @@ API.onHints = function()
         chip(w, i, (not opp) and function() API.pick(w) end or nil, opp and BTN or BLUE)
     end
     chip("↻", 99, function() API.reroll() end, BTN)
+end
+
+-- плавающая кнопка «K»: нажал - окно открылось/свернулось; двигается пальцем
+local startOpen = false -- true: при запуске окно сразу открыто
+root.Visible = startOpen
+local fab = mk("TextButton", { Name = "fab", Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(8, 40), BackgroundColor3 = BLUE,
+    Text = "K", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 22, AutoButtonColor = false, ZIndex = 20 }, gui)
+mk("UICorner", { CornerRadius = UDim.new(1, 0) }, fab)
+mk("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2, Transparency = 0.4 }, fab)
+do
+    local drag, moved, sp, si
+    fab.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+            drag = true; moved = false; sp = fab.Position; si = i.Position
+            i.Changed:Connect(function()
+                if i.UserInputState == Enum.UserInputState.End then
+                    if drag and not moved then root.Visible = not root.Visible end
+                    drag = false
+                end
+            end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if drag and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+            local d = i.Position - si
+            if d.Magnitude > 8 then moved = true end
+            if moved then fab.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y) end
+        end
+    end)
 end
 
 showPage("main")

@@ -34,12 +34,16 @@ env.SLOVO_API = API
 -- сохранение настроек между запусками
 local FILE, HS = "slovo_cfg.json", game:GetService("HttpService")
 local KEYS = { "solver", "answer", "autoPick", "hint", "dOpp", "dTurn", "dKey", "minLen", "maxLen", "tap", "pickMode", "lang" }
-pcall(function()
-    if isfile and isfile(FILE) then
-        local t = HS:JSONDecode(readfile(FILE))
-        for _, k in ipairs(KEYS) do if type(t[k]) == type(CFG[k]) then CFG[k] = t[k] end end
-    end
-end)
+function API.load()
+    pcall(function()
+        if isfile and isfile(FILE) then
+            local t = HS:JSONDecode(readfile(FILE))
+            for _, k in ipairs(KEYS) do if type(t[k]) == type(CFG[k]) then CFG[k] = t[k] end end
+        end
+    end)
+end
+API.load()
+API.KEYS = KEYS
 function API.save()
     pcall(function()
         local t = {}
@@ -107,18 +111,20 @@ if EXTRA_DICT_URL ~= "" then
 end
 
 local used, banned = {}, {}
-local function candidates(prefix)
+local function candidates(prefix, nofilter)
     local lo, hi = CFG.minLen, CFG.maxLen
     if lo > hi then lo, hi = hi, lo end
-    local r, pl = {}, #prefix
+    local r, pl, ok = {}, #prefix, (not nofilter) and API.accept
     for _, w in ipairs(WORDS) do
         if #w >= pl and w:sub(1, pl) == prefix and not used[w] and not banned[w] then
             local n = ulen(w)
-            if n >= lo and n <= hi then r[#r + 1] = w end
+            if n >= lo and n <= hi and (not ok or ok(w)) then r[#r + 1] = w end
         end
     end
+    if #r == 0 and ok then return candidates(prefix, true) end
     return r
 end
+
 
 ---------------------------------------------------------------- чтение экрана
 local function guiList() -- всё, кроме нашего меню
@@ -179,16 +185,6 @@ local function scan()
     return S
 end
 
-local function headPos(plr) -- где на экране голова игрока
-    local ch = plr.Character
-    local h = ch and ch:FindFirstChild("Head")
-    local cam = workspace.CurrentCamera
-    if h and cam then
-        local v, on = cam:WorldToViewportPoint(h.Position)
-        if on then return Vector2.new(v.X, v.Y) end
-    end
-end
-
 -- плитки-буквы над головой игрока (BillboardGui внутри персонажа)
 local function charTiles(plr)
     local r = {}
@@ -228,17 +224,6 @@ local function typedFrom(tiles) -- что набрано: ряд плиток-б
     local out = {}
     for _, t in ipairs(best) do out[#out + 1] = t.l end
     return table.concat(out)
-end
-
-local function headerPrefix(h)
-    if not h then return "" end
-    local t = norm(h.Text)
-    local rest = t:match("слово на%s+%S+%s*(.*)$")
-    if not rest or rest == "" then return "" end
-    local tok = rest:match("^%S+") or ""
-    local out = {}
-    for _, c in utf8.codes(tok) do if isCyr(c) then out[#out + 1] = utf8.char(c) end end
-    return lowerRu(table.concat(out))
 end
 
 ---------------------------------------------------------------- нажатия
@@ -335,11 +320,14 @@ local function run(fn)
     end)
 end
 
+API.press = press
 local function typeLetters(S, rest)
     for _, c in utf8.codes(rest) do if not S.keys[utf8.char(c)] then return false end end
     for _, c in utf8.codes(rest) do
-        press(S.keys[utf8.char(c)])
-        task.wait(jit(CFG.dKey))
+        local ch = utf8.char(c)
+        if API.beforeKey then pcall(API.beforeKey, S, ch) end
+        press(S.keys[ch])
+        task.wait(API.keyWait and API.keyWait(CFG.dKey) or jit(CFG.dKey))
     end
     return true
 end
@@ -379,6 +367,7 @@ local function submitWord(w)
     local S3 = scan()
     if S3.phase == "type" and S3.kb then
         banned[w] = true -- слово не принято
+        if API.onBan then pcall(API.onBan, w) end
         press(S3.clear or S3.back)
         task.wait(0.3)
         return false
@@ -397,6 +386,7 @@ local function answer()
     if os.clock() - lastOpp < 3 then task.wait(jit(CFG.dOpp)) end
     local n = 0 -- ждём, пока буква на экране перестанет меняться
     while os.clock() - math.max(mineS.t, pgS.t) < 0.4 and n < 30 do task.wait(0.05); n = n + 1 end
+    if API.think then pcall(API.think) end
     local S = scan()
     if not (S.phase == "type" and S.kb) then return end
     local prefix = currentPrefix()
@@ -530,6 +520,12 @@ function API.dump()
     local ok = pcall(function() setclipboard(txt) end)
     setStatus(ok and "dumped" or "dumpedc")
 end
-function API.reset() used = {}; banned = {}; setStatus("resetd") end
+function API.reset()
+    used = {}
+    for k in pairs(banned) do banned[k] = nil end
+    if API.onReset then pcall(API.onReset) end
+    setStatus("resetd")
+end
+API.banned = banned
 API.words = #WORDS
 

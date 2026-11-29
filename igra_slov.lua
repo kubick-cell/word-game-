@@ -295,14 +295,32 @@ local peek = {}          -- что видно над головой у кажд�
 local mineS, pgS = { text = "", first = "", t = 0 }, { text = "", first = "", t = 0 }
 
 -- first = буква(ы) задания: то, что появилось в начале хода (дальше текст только растёт)
+-- слово, которое игрок успел набрать над головой, считаем использованным, когда оно стёрто/сменилось/ход закончился
+local function commit(s)
+    local p = s.peak
+    if p and p ~= "" and ulen(p) >= 3 and ulen(p) > ulen(s.first) then
+        used[(p:gsub("ё", "е"))] = true
+        lastOpp = os.clock()
+    end
+end
+
 local function track(key, txt)
     local s = peek[key]
-    if not s then s = { text = "", first = "", t = 0, base = 0 }; peek[key] = s end
+    if not s then s = { text = "", first = "", t = 0, base = 0, peak = "" }; peek[key] = s end
     if txt ~= s.text then
         local now = os.clock()
-        if txt == "" then s.first = ""
-        elseif s.text == "" or txt:sub(1, #s.text) ~= s.text then s.first = txt; s.base = now
-        elseif now - s.base < 0.8 then s.first = txt end -- задание ещё "дорисовывается"
+        local ext = s.text ~= "" and txt:sub(1, #s.text) == s.text -- текст просто дописали
+        if not ext then commit(s) end
+        if txt == "" then
+            s.first = ""; s.peak = ""
+        elseif not ext then
+            local keep = s.first ~= "" and now - s.base >= 0.8 and txt:sub(1, #s.first) == s.first
+            if not keep then s.first = txt; s.base = now end
+            s.peak = txt
+        else
+            if now - s.base < 0.8 then s.first = txt end -- задание ещё "дорисовывается"
+            s.peak = txt
+        end
         s.text = txt; s.t = now
     end
     return s

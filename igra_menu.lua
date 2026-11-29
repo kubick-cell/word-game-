@@ -198,35 +198,70 @@ button(pMore, "Дамп UI (отладка)", function() API.dump() end)
 button(pMore, "Сбросить историю слов", function() API.reset() end)
 
 ---------------------------------------------------------------- панель подсказок
-local bar = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 58), Size = UDim2.fromOffset(0, 32),
+local function upperRu(t)
+    local o = {}
+    for _, c in utf8.codes(t) do
+        local cc = c
+        if cc >= 0x430 and cc <= 0x44F then cc = cc - 32 elseif cc == 0x451 then cc = 0x401 end
+        o[#o + 1] = utf8.char(cc)
+    end
+    return table.concat(o)
+end
+
+-- панель висит у самого верха экрана; двигается за значок ✥
+local bar = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(0, 30),
     AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = BG, BackgroundTransparency = 0.1, Visible = false }, gui)
 round(bar, 8)
 mk("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-    SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }, bar)
-mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, bar)
+    SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }, bar)
+mk("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 6) }, bar)
+
+local handle = mk("TextLabel", { Name = "handle", Size = UDim2.fromOffset(24, 24), BackgroundColor3 = BTN, Active = true,
+    Text = "✥", TextColor3 = TXT, TextSize = 14, Font = Enum.Font.GothamBold, LayoutOrder = -1 }, bar)
+round(handle)
+do
+    local drag, sp, si
+    handle.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+            drag = true; sp = bar.Position; si = i.Position
+            i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then drag = false end end)
+        end
+    end)
+    UIS.InputChanged:Connect(function(i)
+        if drag and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+            local d = i.Position - si
+            bar.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
+        end
+    end)
+end
 
 local function chip(text, lo, fn, color)
-    local b = mk("TextButton", { Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, BackgroundColor3 = color or BLUE,
-        TextColor3 = TXT, Font = Enum.Font.GothamBold, TextSize = 14, Text = text, LayoutOrder = lo }, bar)
-    mk("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }, b)
+    local b = mk("TextButton", { Name = "chip", Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundColor3 = color or BLUE, TextColor3 = TXT, Font = Enum.Font.GothamBold, TextSize = 13, Text = text,
+        LayoutOrder = lo, AutoButtonColor = fn ~= nil }, bar)
+    mk("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, b)
     round(b)
     if fn then b.MouseButton1Click:Connect(fn) end
 end
 
-API.onHints = function()
-    for _, c in ipairs(bar:GetChildren()) do if c:IsA("GuiObject") then c:Destroy() end end
-    if not CFG.hint or #API.hints == 0 then bar.Visible = false; return end
-    bar.Visible = true
-    mk("TextLabel", { Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
-        TextColor3 = Color3.fromRGB(170, 200, 255), Font = Enum.Font.GothamBold, TextSize = 14, LayoutOrder = 0,
-        Text = API.hintPrefix .. ":" }, bar)
-    for i, w in ipairs(API.hints) do
-        chip(w, i, function() API.pick(w) end)
-    end
-    chip("↻", 99, function() API.reroll() end, BTN)
+local function label(text, lo, size, color)
+    mk("TextLabel", { Name = "chip", Size = UDim2.fromOffset(0, 24), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1,
+        TextColor3 = color, Font = Enum.Font.GothamBold, TextSize = size, LayoutOrder = lo, Text = text }, bar)
 end
 
-for _, k in ipairs({ "hint", "solver", "answer", "autoPick" }) do end
+API.onHints = function()
+    for _, c in ipairs(bar:GetChildren()) do if c.Name == "chip" then c:Destroy() end end
+    if not CFG.hint or #API.hints == 0 then bar.Visible = false; return end
+    bar.Visible = true
+    local opp = API.hintOpp
+    label((opp and "Соперник " or "") .. upperRu(API.hintPrefix) .. ":", 0, 14, Color3.fromRGB(170, 200, 255))
+    for i, w in ipairs(API.hints) do
+        chip(w, i, (not opp) and function() API.pick(w) end or nil, opp and BTN or BLUE)
+    end
+    chip("↻", 99, function() API.reroll() end, BTN)
+    label(API.hintSrc or "", 100, 10, Color3.fromRGB(130, 135, 150))
+end
+
 showPage("main")
 pcall(function()
     game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Игра слов", Text = "Меню готово", Duration = 4 })

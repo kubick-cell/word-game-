@@ -1,4 +1,3 @@
--- Меню для «Игра слов» (запускать после igra_slov.lua; igra_lang.lua - по желанию, до меню)
 local env = (getgenv and getgenv()) or _G
 local UIS = game:GetService("UserInputService")
 local PG = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
@@ -87,7 +86,6 @@ if #langs > 1 then
     local lb = tbtn("", -90, 38, 12)
     lb.BackgroundTransparency = 0.6; lb.BackgroundColor3 = BG; lb.ZIndex = 6
     round(lb, 6)
-    -- выпадающий список языков (2 колонки), открывается под заголовком
     local list = mk("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 1, 3), Size = UDim2.fromOffset(240, math.ceil(#langs / 2) * 28 + 6),
         BackgroundColor3 = BG, Visible = false, ZIndex = 6 }, title)
     round(list, 8)
@@ -115,7 +113,6 @@ if #langs > 1 then
     lb.MouseButton1Click:Connect(function() list.Visible = not list.Visible end)
 end
 
--- перетаскивание за заголовок
 do
     local drag, sp, si
     title.InputBegan:Connect(function(i)
@@ -184,7 +181,6 @@ local function fmtv(fmt, v)
 end
 
 local sliders, active = {}, nil
--- ползунок + поле для ввода своего числа (minV/maxV - допустимые границы для ручного ввода)
 local function slider(parent, labelKey, key, lo, hi, step, fmt, minV, maxV)
     local row = mk("Frame", { Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1, Active = true, LayoutOrder = nextOrder() }, parent)
     local lbl = mk("TextLabel", { Size = UDim2.new(1, -60, 0, 20), BackgroundTransparency = 1, TextColor3 = TXT,
@@ -207,7 +203,7 @@ local function slider(parent, labelKey, key, lo, hi, step, fmt, minV, maxV)
         lbl.Text = T(labelKey)
         if not box:IsFocused() then box.Text = fmtv(fmt, CFG[key]) end
     end
-    local function fix() -- мин не больше макс
+    local function fix()
         if key == "minLen" and CFG.minLen > CFG.maxLen then CFG.maxLen = CFG.minLen end
         if key == "maxLen" and CFG.maxLen < CFG.minLen then CFG.minLen = CFG.maxLen end
         for _, f in ipairs(sliders) do f() end
@@ -283,6 +279,7 @@ button(pMore, function() return "Tap: " .. CFG.tap:upper() end,
     function() CFG.tap = (CFG.tap == "signal") and "vim" or "signal"; API.save() end)
 button(pMore, function() return T("dump") end, function() API.dump() end)
 button(pMore, function() return T("reset") end, function() API.reset() end)
+API.ui = { page = pMore, mk = mk, toggle = toggle, button = button, relang = relang, order = nextOrder }
 
 ---------------------------------------------------------------- панель подсказок
 local function upperRu(t)
@@ -346,8 +343,7 @@ API.onHints = function()
     chip("↻", 99, function() API.reroll() end, BTN)
 end
 
--- плавающая кнопка «K»: нажал - окно открылось/свернулось; двигается пальцем
-local startOpen = false -- true: при запуске окно сразу открыто
+local startOpen = false
 root.Visible = startOpen
 local fab = mk("TextButton", { Name = "fab", Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(8, 40), BackgroundColor3 = BLUE,
     Text = "K", TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 22, AutoButtonColor = false, ZIndex = 20 }, gui)

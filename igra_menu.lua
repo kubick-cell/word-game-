@@ -83,19 +83,36 @@ local function showStatus(k, a)
 end
 
 if #langs > 1 then
+    title.ZIndex = 5
     local lb = tbtn("", -90, 38, 12)
-    lb.BackgroundTransparency = 0.6; lb.BackgroundColor3 = BG
+    lb.BackgroundTransparency = 0.6; lb.BackgroundColor3 = BG; lb.ZIndex = 6
     round(lb, 6)
-    relang[#relang + 1] = function() lb.Text = "🌐" .. CFG.lang:upper() end
-    lb.MouseButton1Click:Connect(function()
-        local idx = 1
-        for i, k in ipairs(langs) do if k == CFG.lang then idx = i end end
-        CFG.lang = langs[idx % #langs + 1]
-        API.save()
-        applyLang()
-        if API.onHints then API.onHints() end
-        showStatus("raw", "🌐 " .. NAMES[CFG.lang])
-    end)
+    -- выпадающий список языков (2 колонки), открывается под заголовком
+    local list = mk("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 1, 3), Size = UDim2.fromOffset(240, math.ceil(#langs / 2) * 28 + 6),
+        BackgroundColor3 = BG, Visible = false, ZIndex = 6 }, title)
+    round(list, 8)
+    mk("UIPadding", { PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 3), PaddingTop = UDim.new(0, 3) }, list)
+    mk("UIGridLayout", { CellSize = UDim2.new(0.5, -2, 0, 24), CellPadding = UDim2.fromOffset(4, 4), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+    local items = {}
+    for i, k in ipairs(langs) do
+        local it = mk("TextButton", { Text = NAMES[k], BackgroundColor3 = BTN, TextColor3 = TXT, Font = Enum.Font.Gotham,
+            TextSize = 12, LayoutOrder = i, ZIndex = 7 }, list)
+        round(it, 5)
+        items[k] = it
+        it.MouseButton1Click:Connect(function()
+            CFG.lang = k
+            API.save()
+            list.Visible = false
+            applyLang()
+            if API.onHints then API.onHints() end
+            showStatus("raw", "🌐 " .. NAMES[k])
+        end)
+    end
+    relang[#relang + 1] = function()
+        lb.Text = "🌐" .. CFG.lang:upper()
+        for k, it in pairs(items) do it.BackgroundColor3 = (k == CFG.lang) and BLUE or BTN end
+    end
+    lb.MouseButton1Click:Connect(function() list.Visible = not list.Visible end)
 end
 
 -- перетаскивание за заголовок

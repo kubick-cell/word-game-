@@ -279,7 +279,7 @@ button(pMore, function() return "Tap: " .. CFG.tap:upper() end,
     function() CFG.tap = (CFG.tap == "signal") and "vim" or "signal"; API.save() end)
 button(pMore, function() return T("dump") end, function() API.dump() end)
 button(pMore, function() return T("reset") end, function() API.reset() end)
-API.ui = { page = pMore, mk = mk, toggle = toggle, button = button, relang = relang, order = nextOrder }
+API.ui = { page = pMore, mk = mk, toggle = toggle, button = button, relang = relang, order = nextOrder, newPage = newPage, tabBtns = tabBtns }
 
 ---------------------------------------------------------------- панель подсказок
 local function upperRu(t)

@@ -1,10 +1,3 @@
---[[
-    Игра слов 🇷🇺 — единый скрипт (Core + Menu + Extra) для Delta
-    Поддерживает:
-      1) словари через DICT_URLS ниже (формат slovar*.lua с [[...]] ИЛИ обычный .txt)
-      2) уже загруженный env.SLOVO_RAW (если запускаешь словари до скрипта)
-]]
-
 local DICT_URLS = {
     "https://raw.githubusercontent.com/kubick-cell/word-game-/main/slovar.lua",
     "https://raw.githubusercontent.com/kubick-cell/word-game-/main/slovar2.lua",
@@ -19,7 +12,6 @@ local DICT_URLS = {
     "https://raw.githubusercontent.com/kubick-cell/word-game-/main/slovar11.lua",
     "https://raw.githubusercontent.com/kubick-cell/word-game-/main/slovar12.lua",
 }
-
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local GuiService = game:GetService("GuiService")

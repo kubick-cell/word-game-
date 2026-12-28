@@ -872,24 +872,6 @@ local function wantHints(S)
     return "", false
 end
 
-    if S.phase ~= "type" then return "", false end
-    if S.kb then
-        if pgS.first ~= "" then return pgS.first, false end
-        if mineS.first ~= "" then return mineS.first, false end
-    else
-        if pgS.first ~= "" then return pgS.first, true end
-        local best
-        for _, p in ipairs(Players:GetPlayers()) do
-            local s = (p ~= LP) and peek[p.UserId]
-            if s and s.first ~= "" and os.clock() - s.t < 40 and (not best or s.t > best.t) then
-                best = s
-            end
-        end
-        if best then return best.first, true end
-    end
-    return "", false
-end
-
 local function refreshHints(S)
     if busy then return end
     local p, opp = "", false

@@ -867,7 +867,8 @@ local function wantHints(S)
             end
         end
         if best then return best.first, true end
-        if S.phase == "type" and pgS.first ~= "" then return pgS.first, true end
+                if pgS.text ~= "" and pgS.first ~= "" then return pgS.first, true end
+        
     end
     return "", false
 end
